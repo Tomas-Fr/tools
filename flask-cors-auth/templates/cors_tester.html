@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CORS Security Tester</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .test-section { margin: 20px 0; padding: 15px; border: 1px solid #ccc; }
+        .result { margin: 10px 0; padding: 10px; border-radius: 5px; }
+        .success { background-color: #d4edda; color: #155724; }
+        .error { background-color: #f8d7da; color: #721c24; }
+        .warning { background-color: #fff3cd; color: #856404; }
+        input, button { padding: 8px; margin: 5px; }
+        textarea { width: 100%; height: 100px; }
+    </style>
+</head>
+<body>
+    <h1>🔒 CORS Security Tester</h1>
+    <p>This page tests whether other applications properly block unauthorized CORS requests.</p>
+
+    <div class="test-section">
+        <h2>Test Configuration</h2>
+        <label for="targetUrl">Target application URL:</label><br>
+        <input type="text" id="targetUrl" placeholder="https://example.com/api/login" style="width: 400px;"><br>
+        
+        <label for="requestMethod">HTTP Method:</label>
+        <select id="requestMethod">
+            <option value="GET">GET</option>
+            <option value="POST" selected>POST</option>
+            <option value="PUT">PUT</option>
+            <option value="DELETE">DELETE</option>
+        </select><br>
+        
+        <label for="requestBody">Request Body (JSON):</label><br>
+        <textarea id="requestBody" placeholder='{"username":"test","password":"test"}'></textarea><br>
+        
+        <button onclick="testCORS()">🚀 Test CORS</button>
+        <button onclick="clearResults()">🗑️ Clear Results</button>
+    </div>
+
+    <div class="test-section">
+        <h2>📊 Test Results</h2>
+        <div id="results"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>ℹ️ Results Explanation</h2>
+        <ul>
+            <li><strong>🟢 CORS BLOCKS</strong> - Application has properly configured CORS (secure)</li>
+            <li><strong>🔴 CORS ALLOWS</strong> - Application allows all origins (insecure)</li>
+            <li><strong>🟡 OTHER ERROR</strong> - Server error, network error, or other issue</li>
+        </ul>
+        
+        <h3>🔍 How to Read Browser Console:</h3>
+        <p><strong>Press F12</strong> and open the Console tab. Look for these messages:</p>
+        <ul>
+            <li><code>Cross-Origin Request Blocked</code> = ✅ <strong>CORS blocks (good!)</strong></li>
+            <li><code>Access-Control-Allow-Origin missing</code> = ✅ <strong>Properly secured</strong></li>
+            <li><code>Status code: 204/403/401</code> = ✅ <strong>Server rejects unauthorized origins</strong></li>
+            <li>No CORS error + HTTP 200 = ❌ <strong>Dangerous!</strong></li>
+        </ul>
+    </div>
+
+    <script>
+        let testCounter = 1;
+
+        async function testCORS() {
+            const targetUrl = document.getElementById('targetUrl').value;
+            const method = document.getElementById('requestMethod').value;
+            const body = document.getElementById('requestBody').value;
+            
+            if (!targetUrl) {
+                alert('Please enter target application URL');
+                return;
+            }
+
+            const resultsDiv = document.getElementById('results');
+            const testId = testCounter++;
+            
+            // Add test result
+            const resultElement = document.createElement('div');
+            resultElement.innerHTML = `
+                <div class="result warning">
+                    <strong>Test #${testId}</strong> - ${method} ${targetUrl}<br>
+                    <span>⏳ Testing...</span>
+                </div>
+            `;
+            resultsDiv.appendChild(resultElement);
+
+            try {
+                const options = {
+                    method: method,
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    credentials: 'include'
+                };
+
+                if (body && (method === 'POST' || method === 'PUT')) {
+                    options.body = body;
+                }
+
+                console.log('Sending request to:', targetUrl);
+                
+                const response = await fetch(targetUrl, options);
+                
+                // If we get a response, CORS DOESN'T BLOCK
+                resultElement.innerHTML = `
+                    <div class="result error">
+                        <strong>🔴 Test #${testId} - CORS ALLOWS!</strong><br>
+                        ${method} ${targetUrl}<br>
+                        <strong>Status:</strong> ${response.status} ${response.statusText}<br>
+                        <strong>⚠️ SECURITY RISK:</strong> Application allows cross-origin requests!<br>
+                        <small>Timestamp: ${new Date().toLocaleString()}</small>
+                    </div>
+                `;
+
+            } catch (error) {
+                console.log('CORS Error:', error);
+                
+                // Extended CORS error detection - different browsers report differently
+                if (error.message.includes('CORS') || 
+                    error.message.includes('cross-origin') ||
+                    error.message.includes('NetworkError') ||
+                    error.message.includes('Failed to fetch') ||
+                    error.name === 'TypeError' && error.message.includes('fetch')) {
+                    
+                    // CORS blocks - this is GOOD!
+                    resultElement.innerHTML = `
+                        <div class="result success">
+                            <strong>🟢 Test #${testId} - CORS PROPERLY BLOCKS!</strong><br>
+                            ${method} ${targetUrl}<br>
+                            <strong>✅ SECURE:</strong> Application blocks unauthorized cross-origin requests<br>
+                            <strong>Browser error:</strong> ${error.message}<br>
+                            <small>💡 Tip: Check console for detailed CORS error</small><br>
+                            <small>Timestamp: ${new Date().toLocaleString()}</small>
+                        </div>
+                    `;
+                } else {
+                    // Other error
+                    resultElement.innerHTML = `
+                        <div class="result warning">
+                            <strong>🟡 Test #${testId} - OTHER ERROR</strong><br>
+                            ${method} ${targetUrl}<br>
+                            <strong>Error:</strong> ${error.message}<br>
+                            <small>Could be network error, server error, or invalid URL</small><br>
+                            <small>Timestamp: ${new Date().toLocaleString()}</small>
+                        </div>
+                    `;
+                }
+            }
+        }
+
+        function clearResults() {
+            document.getElementById('results').innerHTML = '';
+            testCounter = 1;
+        }
+
+        // Pre-fill some test URLs
+        document.getElementById('targetUrl').value = 'https://jsonplaceholder.typicode.com/posts';
+        document.getElementById('requestBody').value = '{"title":"test","body":"test","userId":1}';
+    </script>
+</body>
+</html>
